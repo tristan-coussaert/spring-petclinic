@@ -43,6 +43,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class VisitController {
 
 	private final OwnerRepository owners;
+
 	private static final int MAX_DAYS_AHEAD = 365;
 
 	public VisitController(OwnerRepository owners) {
