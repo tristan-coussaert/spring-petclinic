@@ -12,6 +12,10 @@ Exemple : on est le 28 décembre 2026.
 - 28 décembre 2027 : acceptée
 - 29 décembre 2027 : refusée, le formulaire se réaffiche avec une erreur sur la date et rien n'est enregistré
 
+Exemple avec un 29 février dans l'intervalle : on est le 1er mars 2027.
+- 1er mars 2028 : acceptée
+- 2 mars 2028 : refusée
+
 Cas du 29 février : le 29 février 2028, la dernière date acceptée est le 28 février 2029.
 
 ## Calendrier du navigateur
