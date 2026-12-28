@@ -82,7 +82,12 @@ class VisitController {
 
 	@ModelAttribute("minVisitDate")
 	public LocalDate minVisitDate() {
-		return LocalDate.now().plusDays(1);
+		return LocalDate.now();
+	}
+
+	@ModelAttribute("maxVisitDate")
+	public LocalDate maxVisitDate() {
+		return LocalDate.now().plusYears(1);
 	}
 
 	// Spring MVC calls method loadPetWithVisit(...) before initNewVisitForm is
@@ -92,13 +97,37 @@ class VisitController {
 		return "pets/createOrUpdateVisitForm";
 	}
 
-	// Spring MVC calls method loadPetWithVisit(...) before processNewVisitForm is
-	// called
+	/**
+	 * Books a new visit, or redisplays the form if it has errors. At most one of these
+	 * rules is reported on the date, checked in this order:
+	 * <ol>
+	 * <li>the date is required;</li>
+	 * <li>the date cannot be in the past (today is accepted);</li>
+	 * <li>the date cannot be more than one year ahead;</li>
+	 * <li>a pet can only have one visit per day.</li>
+	 * </ol>
+	 * Spring MVC calls {@link #loadPetWithVisit} before this method.
+	 */
 	@PostMapping("/owners/{ownerId}/pets/{petId}/visits/new")
 	public String processNewVisitForm(@ModelAttribute Owner owner, @PathVariable int petId, @Valid Visit visit,
 			BindingResult result, RedirectAttributes redirectAttributes) {
-		if (visit.getDate() != null && !visit.getDate().isAfter(LocalDate.now())) {
-			result.rejectValue("date", "typeMismatch.visitDate");
+		if (!result.hasFieldErrors("date")) {
+			if (visit.getDate() == null) {
+				result.rejectValue("date", "required.visitDate");
+			}
+			else if (visit.getDate().isBefore(LocalDate.now())) {
+				result.rejectValue("date", "typeMismatch.visitDate");
+			}
+			else if (visit.getDate().isAfter(maxVisitDate())) {
+				result.rejectValue("date", "tooFar.visitDate");
+			}
+			// The new visit is already attached to the pet by loadPetWithVisit(...)
+			else if (owner.getPet(petId)
+				.getVisits()
+				.stream()
+				.anyMatch(other -> other != visit && visit.getDate().equals(other.getDate()))) {
+				result.rejectValue("date", "duplicate.visitDate");
+			}
 		}
 
 		if (result.hasErrors()) {
