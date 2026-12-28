@@ -43,6 +43,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class VisitController {
 
 	private final OwnerRepository owners;
+	private static final int MAX_DAYS_AHEAD = 365;
 
 	public VisitController(OwnerRepository owners) {
 		this.owners = owners;
@@ -87,7 +88,7 @@ class VisitController {
 
 	@ModelAttribute("maxVisitDate")
 	public LocalDate maxVisitDate() {
-		return LocalDate.now().plusYears(1);
+		return LocalDate.now().plusDays(MAX_DAYS_AHEAD);
 	}
 
 	// Spring MVC calls method loadPetWithVisit(...) before initNewVisitForm is
