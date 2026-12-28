@@ -35,15 +35,19 @@ import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.MessageSource;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.aot.DisabledInAotMode;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -58,6 +62,9 @@ import java.util.Optional;
 @DisabledInNativeImage
 @DisabledInAotMode
 class VisitControllerTests {
+
+	// One year later is 366 days later: 29 February 2028 is in between
+	private static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
 
 	private static final int TEST_OWNER_ID = 1;
 
@@ -101,7 +108,7 @@ class VisitControllerTests {
 	void initNewVisitFormBlocksPastDatesInCalendar() throws Exception {
 		mockMvc.perform(get("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID))
 			.andExpect(status().isOk())
-			.andExpect(content().string(containsString("min=\"" + LocalDate.now() + "\"")));
+			.andExpect(content().string(containsString("min=\"" + TODAY + "\"")));
 	}
 
 	@Test
@@ -116,7 +123,7 @@ class VisitControllerTests {
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
 				.param("name", "George")
-				.param("date", LocalDate.now().plusDays(1).toString())
+				.param("date", TODAY.plusDays(1).toString())
 				.param("description", "Visit Description"))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(view().name("redirect:/owners/{ownerId}"));
@@ -136,7 +143,7 @@ class VisitControllerTests {
 	void processNewVisitFormSuccessWhenVisitDateIsToday() throws Exception {
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
-				.param("date", LocalDate.now().toString())
+				.param("date", TODAY.toString())
 				.param("description", "Visit Description"))
 			.andExpect(status().is3xxRedirection())
 			.andExpect(view().name("redirect:/owners/{ownerId}"));
@@ -146,7 +153,7 @@ class VisitControllerTests {
 	void processNewVisitFormHasErrorsWhenVisitDateIsInPast() throws Exception {
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
-				.param("date", LocalDate.now().minusDays(1).toString())
+				.param("date", TODAY.minusDays(1).toString())
 				.param("description", "Visit Description"))
 			.andExpect(model().attributeHasFieldErrors("visit", "date"))
 			.andExpect(model().attributeHasFieldErrorCode("visit", "date", "typeMismatch.visitDate"))
@@ -266,6 +273,32 @@ class VisitControllerTests {
 	}
 
 	@Test
+	void processNewVisitFormSuccessOneYearAheadWhenLeapDayIsInBetween() throws Exception {
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", "2028-03-01")
+				.param("description", "Visit Description"))
+			.andExpect(status().is3xxRedirection())
+			.andExpect(view().name("redirect:/owners/{ownerId}"));
+
+		verify(this.owners).save(any());
+	}
+
+	@Test
+	void processNewVisitFormHasErrorsOneYearAndOneDayAheadWhenLeapDayIsInBetween() throws Exception {
+		mockMvc
+			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
+				.param("date", "2028-03-02")
+				.param("description", "Visit Description"))
+			.andExpect(status().isOk())
+			.andExpect(view().name("pets/createOrUpdateVisitForm"))
+			.andExpect(model().attributeErrorCount("visit", 1))
+			.andExpect(model().attributeHasFieldErrorCode("visit", "date", "tooFar.visitDate"));
+
+		verify(this.owners, never()).save(any());
+	}
+
+	@Test
 	void processNewVisitFormHasOnlyTooFarDateErrorWhenTooFarDateIsAlreadyBooked() throws Exception {
 		Owner owner = this.owners.findById(TEST_OWNER_ID).orElseThrow();
 		owner.addVisit(TEST_PET_ID, visitOn(tooFarDate()));
@@ -298,7 +331,7 @@ class VisitControllerTests {
 		mockMvc
 			.perform(post("/owners/{ownerId}/pets/{petId}/visits/new", TEST_OWNER_ID, TEST_PET_ID)
 				.param("name", "George")
-				.param("date", LocalDate.now().plusDays(1).toString())
+				.param("date", TODAY.plusDays(1).toString())
 				.param("description", "a".repeat(256)))
 			.andExpect(model().attributeHasFieldErrors("visit", "description"))
 			.andExpect(status().isOk())
@@ -307,8 +340,7 @@ class VisitControllerTests {
 
 	@Test
 	void pastDateMessageInEnglish() throws Exception {
-		assertThat(visitDateMessage(LocalDate.now().minusDays(1).toString(), "en"))
-			.isEqualTo("Visit date cannot be in the past");
+		assertThat(visitDateMessage(TODAY.minusDays(1).toString(), "en")).isEqualTo("Visit date cannot be in the past");
 	}
 
 	@Test
@@ -362,15 +394,15 @@ class VisitControllerTests {
 	}
 
 	private static LocalDate bookedDate() {
-		return LocalDate.now().plusDays(10);
+		return TODAY.plusDays(10);
 	}
 
 	private static LocalDate pastBookedDate() {
-		return LocalDate.now().minusDays(10);
+		return TODAY.minusDays(10);
 	}
 
 	private static LocalDate lastAcceptedDate() {
-		return LocalDate.now().plusYears(1);
+		return TODAY.plusYears(1);
 	}
 
 	private static LocalDate tooFarDate() {
@@ -381,6 +413,17 @@ class VisitControllerTests {
 		Visit visit = new Visit();
 		visit.setDate(date);
 		return visit;
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	static class FixedClockConfiguration {
+
+		@Bean
+		Clock clock() {
+			ZoneId zone = ZoneId.systemDefault();
+			return Clock.fixed(TODAY.atStartOfDay(zone).toInstant(), zone);
+		}
+
 	}
 
 }

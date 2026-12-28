@@ -15,6 +15,7 @@
  */
 package org.springframework.samples.petclinic.owner;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
@@ -44,8 +45,11 @@ class VisitController {
 
 	private final OwnerRepository owners;
 
-	public VisitController(OwnerRepository owners) {
+	private final Clock clock;
+
+	public VisitController(OwnerRepository owners, Clock clock) {
 		this.owners = owners;
+		this.clock = clock;
 	}
 
 	@InitBinder
@@ -82,12 +86,12 @@ class VisitController {
 
 	@ModelAttribute("minVisitDate")
 	public LocalDate minVisitDate() {
-		return LocalDate.now();
+		return LocalDate.now(this.clock);
 	}
 
 	@ModelAttribute("maxVisitDate")
 	public LocalDate maxVisitDate() {
-		return LocalDate.now().plusYears(1);
+		return LocalDate.now(this.clock).plusYears(1);
 	}
 
 	// Spring MVC calls method loadPetWithVisit(...) before initNewVisitForm is
@@ -115,7 +119,7 @@ class VisitController {
 			if (visit.getDate() == null) {
 				result.rejectValue("date", "required.visitDate");
 			}
-			else if (visit.getDate().isBefore(LocalDate.now())) {
+			else if (visit.getDate().isBefore(LocalDate.now(this.clock))) {
 				result.rejectValue("date", "typeMismatch.visitDate");
 			}
 			else if (visit.getDate().isAfter(maxVisitDate())) {
